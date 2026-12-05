@@ -515,3 +515,105 @@ class TopKSensitivityResult:
     max_step_change_bps: float | None
     step_changes_bps: dict[tuple[int, int], float]
     reliability_disclaimer: str
+
+
+@dataclass(frozen=True)
+class CalibrationResidual:
+    """Single calibration residual R_i = |y_i - mu_hat(x_i; D_ref)|."""
+
+    instrument_id: str
+    observed_spread_bps: float
+    predicted_spread_bps: float
+    nonconformity_score_bps: float
+    comparable_sample_size: int
+    weighted_dispersion_bps: float | None
+
+
+@dataclass(frozen=True)
+class ConformalLevelSummary:
+    """Calibrated finite-sample quantile summary for one nominal coverage level."""
+
+    coverage_level: float
+    alpha: float
+    is_sufficient: bool
+    quantile_index_1_based: int | None
+    conformal_quantile_bps: float | None
+    insufficiency_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ConformalCalibrator:
+    """Fitted split-conformal calibrator bound to a fixed reference pool."""
+
+    reference_instrument_ids: frozenset[str]
+    calibration_instrument_ids: frozenset[str]
+    calibration_sample_size: int
+    min_calibration_size: int
+    nonconformity_scores_bps: tuple[float, ...]
+    calibration_residuals: tuple[CalibrationResidual, ...]
+    skipped_calibration: tuple[ExcludedObservation, ...]
+    level_summaries: dict[float, ConformalLevelSummary]
+    warnings: tuple[str, ...]
+
+    @property
+    def is_calibrated(self) -> bool:
+        """True if at least one requested coverage level has a finite conformal quantile."""
+        return any(summary.is_sufficient for summary in self.level_summaries.values())
+
+
+@dataclass(frozen=True)
+class PredictionInterval:
+    """Split-conformal prediction interval for a target credit spread (bps)."""
+
+    coverage_level: float
+    alpha: float
+    lower_bps: float
+    raw_lower_bps: float
+    upper_bps: float
+    width_bps: float
+    conformal_quantile_bps: float
+    calibration_sample_size: int
+
+
+@dataclass(frozen=True)
+class ConformalPredictionResult:
+    """Conformalized spread prediction preserving Phase 2 diagnostics separately."""
+
+    target_instrument_id: str
+    is_predicted: bool
+    status: str
+    point_estimate_bps: float | None
+    weighted_dispersion_bps: float | None
+    intervals: dict[float, PredictionInterval]
+    point_result: SpreadEstimateResult
+    warnings: tuple[str, ...]
+    abstention_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ConformalLevelEvaluation:
+    """Empirical coverage and width diagnostics on an independent test set."""
+
+    coverage_level: float
+    alpha: float
+    nominal_coverage: float
+    evaluated_test_count: int
+    covered_count: int
+    empirical_coverage: float | None
+    average_interval_width_bps: float | None
+    median_interval_width_bps: float | None
+    conformal_quantile_bps: float | None
+
+
+@dataclass(frozen=True)
+class ConformalEvaluationReport:
+    """Full split-conformal evaluation report on disjoint test observations."""
+
+    calibration_sample_size: int
+    total_test_observations: int
+    evaluated_test_count: int
+    abstained_test_count: int
+    abstention_rate: float
+    skipped_test: tuple[ExcludedObservation, ...]
+    level_evaluations: dict[float, ConformalLevelEvaluation]
+    warnings: tuple[str, ...]
