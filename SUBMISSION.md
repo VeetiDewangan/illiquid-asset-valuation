@@ -2,8 +2,8 @@
 
 - **Selected Problem:** Problem 2 – Illiquid Asset Valuation & Uncertainty Calibration
 - **Candidate Name:** Veeti Dewangan | **Institution:** VIT Bhopal University | **Roll Number:** 23BAI10100
-- **GitHub URL:** `[GITHUB_REPO_URL — no git remote configured yet]`
-- **Target Commit SHA:** Final SHA will be supplied separately in the coordinator submission after freezing the repository.
+- **GitHub URL:** https://github.com/VeetiDewangan/illiquid-asset-valuation
+- **Final frozen commit SHA:** Provided in the submission form.
 
 ---
 
