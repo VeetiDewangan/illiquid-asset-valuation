@@ -4,6 +4,8 @@
 
 > **Experimental & Synthetic-Data Notice**
 > Credence is a deterministic fixed-income analytics and uncertainty-quantification prototype. Comparable bond observations and conformal calibration sets in the repository are generated synthetically (`is_synthetic=True`), and benchmark risk-free rates are illustrative user-supplied inputs. Outputs **do not** represent live market quotes, Yubi transaction prices, or regulatory/production valuations.
+>
+> Challenge submission summary: see [SUBMISSION.md](SUBMISSION.md).
 
 ---
 
@@ -183,7 +185,29 @@ Pinned dependencies in [requirements.txt](requirements.txt):
 
 ## 10. Running the Flask Application
 
-Launch the local web server via [run_app.py](run_app.py) (which automatically adds `src/` to `sys.path`):
+### One-Command Windows Launch (`run.ps1`)
+
+From PowerShell in the repository root, run the automated setup and launcher script [run.ps1](run.ps1), which creates `.venv` if needed, installs exact pinned packages from [requirements.txt](requirements.txt), automatically initializes the synthetic reference/calibration dataset at startup, and serves the app at `http://127.0.0.1:5000`:
+
+```powershell
+.\run.ps1
+```
+
+If local PowerShell execution policy restricts running `.ps1` scripts directly:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run.ps1
+```
+
+To verify environment setup and synthetic calibration initialization without starting the blocking server:
+
+```powershell
+.\run.ps1 -CheckOnly
+```
+
+### Manual Launch (`run_app.py`)
+
+Alternatively, launch the local web server directly via [run_app.py](run_app.py) (which automatically adds `src/` to `sys.path`):
 
 ```powershell
 .\.venv\Scripts\python.exe run_app.py
@@ -199,6 +223,17 @@ The server listens on **`http://127.0.0.1:5000`** (`debug=False`) and exposes:
 - `GET /` and `POST /` — Interactive valuation workbench (Stage 0 contractual risk-free baseline, Stage 1 comparable spread + diagnostics, Stage 2 conformal spread intervals, Stage 3 implied credit valuation, and Phase 5 stress testing & sensitivity bands).
 - `GET /calibration` — Startup synthetic conformal split summary, empirical test-set coverage report, and frozen estimator/conformal parameters.
 - `GET /health` — Lightweight JSON status endpoint (`status`, `is_calibrated`, `reference_pool_size`, `calibration_sample_size`, `test_sample_size`, `synthetic_data_only`).
+
+### Docker Container
+
+[Dockerfile](Dockerfile) builds a lightweight non-root image on `python:3.12.3-slim`, installs only [requirements.txt](requirements.txt), binds Flask to `0.0.0.0:5000`, and defines a `/health` check:
+
+```powershell
+docker build -t credence .
+docker run --rm -p 5000:5000 credence
+```
+
+Then open **`http://127.0.0.1:5000`** in your browser.
 
 ### Running Examples & Benchmarks
 
@@ -249,9 +284,12 @@ Note: Running `pytest` under `python -O` emits pytest's standard `PytestConfigWa
 
 ```text
 credence/
+├── Dockerfile                           # Reproducible python:3.12.3-slim Flask container
 ├── README.md                            # Project overview, methodology, and usage guide
+├── SUBMISSION.md                        # Yubi Campus Challenge submission (<= 800 words)
 ├── pyproject.toml                       # Pytest pythonpath and testpaths config
 ├── requirements.txt                     # Pinned Python dependencies
+├── run.ps1                              # One-command Windows venv/install/launch script
 ├── run_app.py                           # Local Flask app launcher (127.0.0.1:5000)
 ├── benchmarks/
 │   └── benchmark_comparables.py         # CPU scaling benchmark for Phase 2 retrieval
