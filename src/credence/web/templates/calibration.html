@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Credence — Synthetic Conformal Calibration Diagnostics{% endblock %}
+
+{% block content %}
+<div class="alert alert-warn">
+  <strong>Synthetic Validation Notice:</strong>
+  The metrics below come from an offline split of <code>{{ state.n_observations }}</code> synthetic instruments
+  (<code>data_seed={{ state.data_seed }}</code>, <code>split_seed={{ state.split_seed }}</code>,
+  <code>n_issuers={{ state.n_issuers }}</code>). Empirical coverage demonstrates finite-sample marginal calibration under
+  synthetic exchangeability only and does <strong>not</strong> constitute real-market validation.
+</div>
+
+<section class="card">
+  <h2>Startup Split &amp; Evaluation Summary</h2>
+  {% set rpt = state.evaluation_report %}
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-label">Reference Pool (D_ref)</div>
+      <div class="kpi-value">{{ state.reference_pool|length }}</div>
+      <div class="kpi-sub">Disjoint comparable universe</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Calibration Residuals (D_cal)</div>
+      <div class="kpi-value">{{ state.calibrator.calibration_sample_size }} / {{ state.calibration_set|length }}</div>
+      <div class="kpi-sub">{{ state.calibrator.skipped_calibration|length }} skipped</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Test Evaluated (D_test)</div>
+      <div class="kpi-value">{{ rpt.evaluated_test_count }} / {{ rpt.total_test_observations }}</div>
+      <div class="kpi-sub">Abstention rate: {{ "%.2f%%"|format(rpt.abstention_rate * 100) }}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Calibration Status</div>
+      <div class="kpi-value">{% if state.calibrator.is_calibrated %}Calibrated{% else %}Uncalibrated{% endif %}</div>
+      <div class="kpi-sub">Min calibration size: {{ state.conformal_config.min_calibration_size }}</div>
+    </div>
+  </div>
+
+  <h3>Empirical Test-Set Coverage &amp; Interval Widths</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nominal Coverage</th>
+          <th>Conformal Quantile (bps)</th>
+          <th>Evaluated Tests</th>
+          <th>Covered Count</th>
+          <th>Empirical Coverage</th>
+          <th>Avg Width (bps)</th>
+          <th>Median Width (bps)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lvl, ev in rpt.level_evaluations.items()|sort %}
+        <tr>
+          <td><strong>{{ "%.0f%%"|format(lvl * 100) }}</strong></td>
+          <td>{% if ev.conformal_quantile_bps is not none %}{{ "%.2f"|format(ev.conformal_quantile_bps) }}{% else %}N/A{% endif %}</td>
+          <td>{{ ev.evaluated_test_count }}</td>
+          <td>{{ ev.covered_count }}</td>
+          <td>{% if ev.empirical_coverage is not none %}{{ "%.2f%%"|format(ev.empirical_coverage * 100) }}{% else %}N/A{% endif %}</td>
+          <td>{% if ev.average_interval_width_bps is not none %}{{ "%.2f"|format(ev.average_interval_width_bps) }}{% else %}N/A{% endif %}</td>
+          <td>{% if ev.median_interval_width_bps is not none %}{{ "%.2f"|format(ev.median_interval_width_bps) }}{% else %}N/A{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Frozen Calibration &amp; Estimator Configuration</h2>
+  <p class="muted">
+    These parameters are frozen at application startup so every prediction uses the exact same similarity and estimator configuration used to generate the conformal calibration quantiles.
+  </p>
+  {% set ec = state.conformal_config.estimator_config %}
+  {% set sc = ec.similarity_config %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Parameter</th>
+          <th>Frozen Value</th>
+          <th>Parameter</th>
+          <th>Frozen Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>top_k</code></td>
+          <td>{{ ec.top_k }}</td>
+          <td><code>min_similarity</code></td>
+          <td>{{ ec.min_similarity }}</td>
+        </tr>
+        <tr>
+          <td><code>min_comparables</code></td>
+          <td>{{ ec.min_comparables }}</td>
+          <td><code>max_issuer_weight</code></td>
+          <td>{% if ec.max_issuer_weight is not none %}{{ ec.max_issuer_weight }}{% else %}No issuer cap{% endif %}</td>
+        </tr>
+        <tr>
+          <td><code>weight_power</code></td>
+          <td>{{ ec.weight_power }}</td>
+          <td><code>min_feature_coverage</code></td>
+          <td>{{ sc.min_feature_coverage }}</td>
+        </tr>
+        <tr>
+          <td><code>allow_cross_tier_seniority</code></td>
+          <td>{{ sc.allow_cross_tier_seniority }}</td>
+          <td><code>allow_cross_group_instrument_type</code></td>
+          <td>{{ sc.allow_cross_group_instrument_type }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

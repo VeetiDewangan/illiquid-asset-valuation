@@ -1,0 +1,489 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="layout-grid">
+  <!-- Input Form Panel -->
+  <section class="card">
+    <h2>Target Bond &amp; Credit Inputs</h2>
+    <p class="muted">
+      All rates are entered as <strong>decimals</strong> (e.g., <code>0.0725</code> = 7.25% p.a.).
+      Contractual bond terms are required; optional credit attributes may be left blank (mapped explicitly to <code>None</code>).
+    </p>
+
+    <form method="post" action="{{ url_for('credence_web.index') }}" novalidate>
+      <div class="form-section-title">1. Target Identification &amp; Provenance</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="instrument_id">Instrument ID *</label>
+          <input id="instrument_id" name="instrument_id" type="text" value="{{ form_values.instrument_id }}">
+          {% if field_errors.instrument_id %}<div class="field-error">{{ field_errors.instrument_id }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="issuer_id">Issuer ID *</label>
+          <input id="issuer_id" name="issuer_id" type="text" value="{{ form_values.issuer_id }}">
+          {% if field_errors.issuer_id %}<div class="field-error">{{ field_errors.issuer_id }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="target_is_synthetic">Target Provenance *</label>
+        <select id="target_is_synthetic" name="target_is_synthetic">
+          <option value="false" {% if form_values.target_is_synthetic != 'true' %}selected{% endif %}>User-submitted / Non-synthetic target (is_synthetic=False)</option>
+          <option value="true" {% if form_values.target_is_synthetic == 'true' %}selected{% endif %}>Synthetic test target (is_synthetic=True)</option>
+        </select>
+        {% if field_errors.target_is_synthetic %}<div class="field-error">{{ field_errors.target_is_synthetic }}</div>{% endif %}
+      </div>
+
+      <div class="form-section-title">2. Contractual Bond Terms (Phase 1)</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="face_value">Face Value (currency) *</label>
+          <input id="face_value" name="face_value" type="text" value="{{ form_values.face_value }}">
+          {% if field_errors.face_value %}<div class="field-error">{{ field_errors.face_value }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="redemption_value">Redemption Value (optional, default=face)</label>
+          <input id="redemption_value" name="redemption_value" type="text" value="{{ form_values.redemption_value }}" placeholder="Default = Face Value">
+          {% if field_errors.redemption_value %}<div class="field-error">{{ field_errors.redemption_value }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="annual_coupon_rate">Annual Coupon Rate (decimal) *</label>
+          <input id="annual_coupon_rate" name="annual_coupon_rate" type="text" value="{{ form_values.annual_coupon_rate }}">
+          {% if field_errors.annual_coupon_rate %}<div class="field-error">{{ field_errors.annual_coupon_rate }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="coupon_frequency">Coupon Frequency *</label>
+          <select id="coupon_frequency" name="coupon_frequency">
+            {% for freq in options.coupon_frequencies %}
+            <option value="{{ freq }}" {% if form_values.coupon_frequency == (freq|string) %}selected{% endif %}>
+              {{ freq }} ({% if freq == 1 %}Annual{% elif freq == 2 %}Semiannual{% else %}Quarterly{% endif %})
+            </option>
+            {% endfor %}
+          </select>
+          {% if field_errors.coupon_frequency %}<div class="field-error">{{ field_errors.coupon_frequency }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="issue_date">Issue Date *</label>
+          <input id="issue_date" name="issue_date" type="text" value="{{ form_values.issue_date }}" placeholder="YYYY-MM-DD">
+          {% if field_errors.issue_date %}<div class="field-error">{{ field_errors.issue_date }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="settlement_date">Settlement Date *</label>
+          <input id="settlement_date" name="settlement_date" type="text" value="{{ form_values.settlement_date }}" placeholder="YYYY-MM-DD">
+          {% if field_errors.settlement_date %}<div class="field-error">{{ field_errors.settlement_date }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="maturity_date">Maturity Date *</label>
+        <input id="maturity_date" name="maturity_date" type="text" value="{{ form_values.maturity_date }}" placeholder="YYYY-MM-DD">
+        {% if field_errors.maturity_date %}<div class="field-error">{{ field_errors.maturity_date }}</div>{% endif %}
+      </div>
+
+      <div class="form-section-title">3. Illustrative Benchmark Convention</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="annual_risk_free_rate">Illustrative Risk-Free Rate (decimal) *</label>
+          <input id="annual_risk_free_rate" name="annual_risk_free_rate" type="text" value="{{ form_values.annual_risk_free_rate }}">
+          {% if field_errors.annual_risk_free_rate %}<div class="field-error">{{ field_errors.annual_risk_free_rate }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="compounding_convention">Compounding Convention *</label>
+          <select id="compounding_convention" name="compounding_convention">
+            {% for conv in options.compounding_conventions %}
+            <option value="{{ conv }}" {% if form_values.compounding_convention == conv %}selected{% endif %}>{{ conv }}</option>
+            {% endfor %}
+          </select>
+          {% if field_errors.compounding_convention %}<div class="field-error">{{ field_errors.compounding_convention }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="form-section-title">4. Optional Credit Attributes (Phase 2)</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="sector">Sector</label>
+          <select id="sector" name="sector">
+            <option value="">-- Missing / Not Specified --</option>
+            {% for sec in options.sectors %}
+            <option value="{{ sec }}" {% if form_values.sector == sec %}selected{% endif %}>{{ sec }}</option>
+            {% endfor %}
+          </select>
+          {% if field_errors.sector %}<div class="field-error">{{ field_errors.sector }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="credit_rating">Credit Rating</label>
+          <select id="credit_rating" name="credit_rating">
+            <option value="">-- Missing / Not Specified --</option>
+            {% for r in options.credit_ratings %}
+            <option value="{{ r }}" {% if form_values.credit_rating == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+          {% if field_errors.credit_rating %}<div class="field-error">{{ field_errors.credit_rating }}</div>{% endif %}
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="seniority">Seniority</label>
+          <select id="seniority" name="seniority">
+            <option value="">-- Missing / Not Specified --</option>
+            {% for sen in options.seniorities %}
+            <option value="{{ sen }}" {% if form_values.seniority == sen %}selected{% endif %}>{{ sen }}</option>
+            {% endfor %}
+          </select>
+          {% if field_errors.seniority %}<div class="field-error">{{ field_errors.seniority }}</div>{% endif %}
+        </div>
+        <div class="field">
+          <label for="instrument_type">Instrument Type</label>
+          <select id="instrument_type" name="instrument_type">
+            <option value="">-- Missing / Not Specified --</option>
+            {% for itype in options.instrument_types %}
+            <option value="{{ itype }}" {% if form_values.instrument_type == itype %}selected{% endif %}>{{ itype }}</option>
+            {% endfor %}
+          </select>
+          {% if field_errors.instrument_type %}<div class="field-error">{{ field_errors.instrument_type }}</div>{% endif %}
+        </div>
+      </div>
+
+      <button class="btn-primary" type="submit">Run Staged Bond Analysis</button>
+    </form>
+
+    <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border);">
+    <div class="muted">
+      <strong>Frozen Calibration Settings:</strong>
+      Top-K = {{ state.conformal_config.estimator_config.top_k }},
+      Min Sim = {{ "%.2f"|format(state.conformal_config.estimator_config.min_similarity) }},
+      Max Issuer Wt = {% if state.conformal_config.estimator_config.max_issuer_weight is not none %}{{ "%.2f"|format(state.conformal_config.estimator_config.max_issuer_weight) }}{% else %}No issuer cap{% endif %},
+      Ref Pool = {{ state.reference_pool|length }} obs,
+      Cal Size = {{ state.calibrator.calibration_sample_size }}.
+      (<a href="{{ url_for('credence_web.calibration') }}">View calibration report</a>)
+    </div>
+  </section>
+
+  <!-- Output Stages Panel -->
+  <div>
+    {% if form_errors or field_errors %}
+    <div class="alert alert-error">
+      <strong>Validation Errors:</strong>
+      <ul class="compact">
+        {% for err in form_errors %}<li>{{ err }}</li>{% endfor %}
+        {% for k, err in field_errors.items() %}<li><code>{{ k }}</code>: {{ err }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% if analysis %}
+    <div class="alert alert-info">
+      <strong>Provenance:</strong> {{ analysis.provenance_note }}
+      <span class="badge badge-info">Target synthetic={{ analysis.target_is_synthetic }}</span>
+      <span class="badge badge-info">Remaining maturity (ACT/365F)={{ "%.4f"|format(analysis.target_observation.remaining_maturity_years) }} yrs</span>
+    </div>
+
+    {% if not analysis.conformal_prediction.is_predicted %}
+    <div class="alert alert-warn">
+      <strong>Manual Review / Abstention ({{ analysis.conformal_prediction.status }}):</strong>
+      Credit-adjusted spread intervals and implied credit prices were <strong>not fabricated</strong>.
+      Reason: <code>{{ analysis.conformal_prediction.abstention_reason }}</code>.
+      {% if analysis.conformal_prediction.warnings %}
+      <ul class="compact">
+        {% for w in analysis.conformal_prediction.warnings %}<li><code>{{ w }}</code></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Stage 0: Contractual Cash Flows & Risk-Free Baseline -->
+    <section class="card">
+      <h2>Contractual Cash-Flow Valuation (Illustrative Risk-Free Baseline)</h2>
+      <p class="muted">
+        Discounted using <code>ACT/365F</code> and the illustrative benchmark risk-free rate alone (<strong>0 bps credit spread</strong>),
+        kept separate from synthetic comparable spreads.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Risk-Free Dirty Price</div>
+          <div class="kpi-value">{{ "%.4f"|format(analysis.risk_free_baseline.dirty_price) }}</div>
+          <div class="kpi-sub">Currency</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Risk-Free Clean Price</div>
+          <div class="kpi-value">{{ "%.4f"|format(analysis.risk_free_baseline.clean_price) }}</div>
+          <div class="kpi-sub">Dirty minus accrued</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Accrued Interest</div>
+          <div class="kpi-value">{{ "%.4f"|format(analysis.risk_free_baseline.accrued_interest) }}</div>
+          <div class="kpi-sub">ACT/365F linear</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Baseline Annual Effective Rate</div>
+          <div class="kpi-value">{{ "%.4f%%"|format(analysis.risk_free_baseline.bond.annual_discount_rate * 100) }}</div>
+          <div class="kpi-sub">Derived from {{ form_values.compounding_convention }}</div>
+        </div>
+      </div>
+
+      <h3>Future Contractual Cash Flows ({{ analysis.risk_free_baseline.cash_flows|length }} payments)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Payment Date</th>
+              <th>ACT/365F t (yrs)</th>
+              <th>Coupon</th>
+              <th>Principal</th>
+              <th>Total CF</th>
+              <th>Baseline DF</th>
+              <th>Baseline PV</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for cf in analysis.risk_free_baseline.cash_flows %}
+            <tr>
+              <td>{{ cf.payment_date.isoformat() }}</td>
+              <td>{{ "%.4f"|format(cf.year_fraction) }}</td>
+              <td>{{ "%.2f"|format(cf.coupon_amount) }}</td>
+              <td>{{ "%.2f"|format(cf.principal_amount) }}</td>
+              <td>{{ "%.2f"|format(cf.total_amount) }}</td>
+              <td>{{ "%.6f"|format(cf.discount_factor) }}</td>
+              <td>{{ "%.4f"|format(cf.present_value) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Stage 1: Comparable Spread Estimation & Diagnostics -->
+    <section class="card">
+      <h2>Stage 1 — Synthetic Comparable Spread Estimation (Phase 2 / 2.1)</h2>
+      {% set est = analysis.spread_estimate %}
+      {% if est.is_sufficient %}
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Comparable Spread Estimate</div>
+          <div class="kpi-value">{{ "%.2f"|format(est.estimated_spread_bps) }} bps</div>
+          <div class="kpi-sub">Similarity-weighted median</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Weighted MAD Dispersion</div>
+          <div class="kpi-value">{{ "%.2f"|format(est.weighted_dispersion_bps) }} bps</div>
+          <div class="kpi-sub">Comparable spread dispersion (not a CI)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Effective Sample Size (ESS)</div>
+          <div class="kpi-value">{{ "%.2f"|format(est.concentration.effective_sample_size) }} / {{ est.sample_size }}</div>
+          <div class="kpi-sub">{{ est.concentration.distinct_issuers }} distinct issuers</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Max Issuer / Obs Weight</div>
+          <div class="kpi-value">{{ "%.1f%%"|format(est.concentration.largest_issuer_weight * 100) }} / {{ "%.1f%%"|format(est.concentration.largest_observation_weight * 100) }}</div>
+          <div class="kpi-sub">Top issuer: {{ est.concentration.largest_issuer_id }}</div>
+        </div>
+      </div>
+
+      {% if est.warnings %}
+      <div class="alert alert-warn">
+        <strong>Comparable Diagnostics &amp; Warnings:</strong>
+        {% for w in est.warnings %}<span class="badge badge-warn">{{ w }}</span> {% endfor %}
+      </div>
+      {% endif %}
+
+      <h3>Selected Synthetic Comparables ({{ est.comparables|length }})</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Instrument</th>
+              <th>Issuer</th>
+              <th>Rating</th>
+              <th>Sector</th>
+              <th>Seniority</th>
+              <th>Maturity (y)</th>
+              <th>Observed Spread (bps)</th>
+              <th>Similarity</th>
+              <th>Pre-Cap Wt</th>
+              <th>Final Wt</th>
+              <th>Outlier Flag</th>
+              <th>Selection Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in est.comparables %}
+            {% set matching_diags = est.outlier_diagnostics|selectattr("instrument_id", "equalto", m.observation.instrument_id)|list %}
+            {% set diag = matching_diags[0] if matching_diags else none %}
+            <tr>
+              <td>{{ m.observation.instrument_id }}</td>
+              <td>{{ m.observation.issuer_id }}</td>
+              <td>{{ m.observation.credit_rating or "None" }}</td>
+              <td>{{ m.observation.sector or "None" }}</td>
+              <td>{{ m.observation.seniority or "None" }}</td>
+              <td>{% if m.observation.remaining_maturity_years is not none %}{{ "%.2f"|format(m.observation.remaining_maturity_years) }}{% else %}None{% endif %}</td>
+              <td>{{ "%.2f"|format(m.observation.observed_credit_spread_bps) }}</td>
+              <td>{{ "%.3f"|format(m.similarity_score) }}</td>
+              <td>{{ "%.3f"|format(m.pre_cap_weight) }}</td>
+              <td>{{ "%.3f"|format(m.weight) }}</td>
+              <td>
+                {% if diag and diag.is_outlier %}
+                  <span class="badge badge-warn">{{ diag.direction }} (z={{ "%.2f"|format(diag.robust_z_score) }})</span>
+                {% else %}
+                  <span class="badge badge-ok">normal</span>
+                {% endif %}
+              </td>
+              <td class="wrap-cell">{{ m.selection_reason }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Top-K Sensitivity Diagnostic</h3>
+      <p class="muted">{{ analysis.top_k_sensitivity.reliability_disclaimer }}</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>K</th>
+              <th>Status</th>
+              <th>Spread (bps)</th>
+              <th>Weighted MAD (bps)</th>
+              <th>ESS</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pt in analysis.top_k_sensitivity.points %}
+            <tr>
+              <td>{{ pt.k }}</td>
+              <td>{{ pt.status }}</td>
+              <td>{% if pt.estimated_spread_bps is not none %}{{ "%.2f"|format(pt.estimated_spread_bps) }}{% else %}—{% endif %}</td>
+              <td>{% if pt.weighted_dispersion_bps is not none %}{{ "%.2f"|format(pt.weighted_dispersion_bps) }}{% else %}—{% endif %}</td>
+              <td>{% if pt.effective_sample_size is not none %}{{ "%.2f"|format(pt.effective_sample_size) }}{% else %}—{% endif %}</td>
+              <td class="wrap-cell">{{ pt.note or "" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="alert alert-warn">
+        <strong>Comparable Estimation Insufficient:</strong> <code>{{ est.insufficiency_reason }}</code>
+        (excluded {{ est.excluded|length }} observations from the {{ state.reference_pool|length }}-bond synthetic reference pool).
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Stage 2: Conformal Spread Intervals -->
+    <section class="card">
+      <h2>Stage 2 — Conformal Spread Prediction Intervals (Phase 3)</h2>
+      <p class="muted">
+        Calibrated on {{ state.calibrator.calibration_sample_size }} held-out synthetic bonds under exchangeability
+        (marginal coverage guarantee on synthetic data only; distinct from Weighted MAD).
+      </p>
+      {% if analysis.conformal_prediction.is_predicted %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nominal Coverage</th>
+              <th>Quantile q (bps)</th>
+              <th>Lower Bound (bps)</th>
+              <th>Raw Lower (bps)</th>
+              <th>Point Estimate (bps)</th>
+              <th>Upper Bound (bps)</th>
+              <th>Width (bps)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lvl, iv in analysis.conformal_prediction.intervals.items()|sort %}
+            <tr>
+              <td><strong>{{ "%.0f%%"|format(lvl * 100) }}</strong></td>
+              <td>{{ "%.2f"|format(iv.conformal_quantile_bps) }}</td>
+              <td>{{ "%.2f"|format(iv.lower_bps) }}</td>
+              <td>{{ "%.2f"|format(iv.raw_lower_bps) }}</td>
+              <td>{{ "%.2f"|format(analysis.conformal_prediction.point_estimate_bps) }}</td>
+              <td>{{ "%.2f"|format(iv.upper_bps) }}</td>
+              <td>{{ "%.2f"|format(iv.width_bps) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="muted">No conformal spread intervals produced (status: <code>{{ analysis.conformal_prediction.status }}</code>).</p>
+      {% endif %}
+    </section>
+
+    <!-- Stage 3: Implied Credit-Adjusted Bond Valuation -->
+    <section class="card">
+      <h2>Stage 3 — Implied Credit-Adjusted Bond Valuation (Indicative)</h2>
+      {% if analysis.implied_pricing %}
+      {% set ip = analysis.implied_pricing %}
+      <p class="muted">
+        Combines illustrative risk-free rate (<code>{{ "%.4f"|format(ip.annual_risk_free_rate) }}</code>) with synthetic comparable
+        spreads under <code>{{ ip.compounding_convention }}</code> compounding. Higher credit spreads map monotonically to lower bond prices.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Implied Point Dirty Price</div>
+          <div class="kpi-value">{{ "%.4f"|format(ip.point_valuation.dirty_price) }}</div>
+          <div class="kpi-sub">vs. RF baseline {{ "%.4f"|format(analysis.risk_free_baseline.dirty_price) }}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Implied Point Clean Price</div>
+          <div class="kpi-value">{{ "%.4f"|format(ip.point_valuation.clean_price) }}</div>
+          <div class="kpi-sub">vs. RF baseline {{ "%.4f"|format(analysis.risk_free_baseline.clean_price) }}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">All-In Annual Effective Rate</div>
+          <div class="kpi-value">{{ "%.4f%%"|format(ip.point_discount_rate * 100) }}</div>
+          <div class="kpi-sub">RF + {{ "%.2f"|format(ip.point_spread_bps) }} bps</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Coverage</th>
+              <th>Spread Interval (bps)</th>
+              <th>Dirty Lower (at Upper Spread)</th>
+              <th>Dirty Point</th>
+              <th>Dirty Upper (at Lower Spread)</th>
+              <th>Clean Lower</th>
+              <th>Clean Point</th>
+              <th>Clean Upper</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lvl, piv in ip.interval_valuations.items()|sort %}
+            <tr>
+              <td><strong>{{ "%.0f%%"|format(lvl * 100) }}</strong></td>
+              <td>[{{ "%.2f"|format(piv.spread_lower_bps) }}, {{ "%.2f"|format(piv.spread_upper_bps) }}]</td>
+              <td>{{ "%.4f"|format(piv.dirty_price_lower) }}</td>
+              <td>{{ "%.4f"|format(piv.dirty_price_point) }}</td>
+              <td>{{ "%.4f"|format(piv.dirty_price_upper) }}</td>
+              <td>{{ "%.4f"|format(piv.clean_price_lower) }}</td>
+              <td>{{ "%.4f"|format(piv.clean_price_point) }}</td>
+              <td>{{ "%.4f"|format(piv.clean_price_upper) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="alert alert-warn">
+        <strong>Implied Credit Valuation Unavailable:</strong> Stage 3 omitted because Stage 2 abstained
+        (<code>{{ analysis.conformal_prediction.status }}</code>). Only the risk-free contractual baseline above is shown.
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

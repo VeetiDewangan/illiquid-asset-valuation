@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Credence — Illiquid Bond Valuation &amp; Conformal Uncertainty{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <span class="brand">Credence</span>
+      <span class="brand-sub">Illiquid Asset Valuation &amp; Conformal Uncertainty Calibration</span>
+    </div>
+    <nav class="nav">
+      <a href="{{ url_for('credence_web.index') }}">Valuation Workbench</a>
+      <a href="{{ url_for('credence_web.calibration') }}">Calibration Diagnostics</a>
+      <a href="{{ url_for('credence_web.health') }}">Health JSON</a>
+    </nav>
+  </header>
+
+  <div class="banner-experimental">
+    <strong>Experimental Synthetic-Data Demonstration:</strong>
+    Comparable observations and split-conformal calibration are generated synthetically
+    (<code>is_synthetic=True</code>), and the benchmark risk-free rate is an illustrative user input.
+    Results are not live market quotes, Yubi transaction prices, or production valuations.
+  </div>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
