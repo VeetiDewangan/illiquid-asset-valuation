@@ -28,7 +28,7 @@ Valuing illiquid corporate bonds involves two coupled challenges:
   - Backward unadjusted coupon schedule generation from maturity with end-of-month (EOM) anchor preservation across annual (`1`), semiannual (`2`), and quarterly (`4`) frequencies.
   - `ACT/365F` day-count fractions, linear accrued interest, dirty/clean prices, zero-coupon support, custom redemption values, and strict `BondSpec` validation.
 - **Phase 2 & 2.1 — Explainable Comparable Spread Inference ([comparables.py](src/credence/comparables.py))**:
-  - Single-pass $O(N \log K)$ top-$K$ comparable retrieval with hard exclusions across incompatible seniority tiers and instrument-type groups.
+  - Single-pass $O(N \log K)$ retrieval of top $K$ comparables with hard exclusions across incompatible seniority tiers and instrument-type groups.
   - Missing-feature renormalization (missing fields stay `None` and are never imputed as `0.0`).
   - Similarity-weighted median spread and weighted median absolute deviation (Weighted MAD), proportional water-filling issuer concentration caps (`max_issuer_weight`), effective sample size (`ESS`), non-destructive outlier flagging (`robust_z`), and multi-$K$ sensitivity checks.
 - **Phase 3 — Split-Conformal Uncertainty Calibration ([conformal.py](src/credence/conformal.py))**:
@@ -39,7 +39,7 @@ Valuing illiquid corporate bonds involves two coupled challenges:
   - Supports `"annual_effective"` and `"nominal_periodic"` risk-free + spread compounding conventions with consistent risk-free baseline conversion and monotonic spread-to-price interval inversion.
   - Local Flask workbench (`/`, `/calibration`, `/health`) backed by an immutable startup calibration state (`CredenceAppState`), strict form validation (no silent zero-coercion of required coupons), and zero per-request recalibration.
 - **Phase 5 — Deterministic Stress Testing & Scenario Analysis ([stress.py](src/credence/stress.py), integrated into [web/](src/credence/web/))**:
-  - Evaluates parallel risk-free rate shifts ($\pm 2{,}500$ bps max) and credit-spread shifts ($\pm 5{,}000$ bps max) across 10 preset scenarios or custom `ScenarioSpec` sequences.
+  - Evaluates parallel risk-free rate shifts ($\pm 2,500$ bps max) and credit-spread shifts ($\pm 5,000$ bps max) across 10 preset scenarios or custom `ScenarioSpec` sequences.
   - Preserves negative post-shock spreads with explicit warnings (no silent zero-flooring), isolates invalid domain/overflow scenarios per scenario, verifies abstained baseline compounding assumptions, and labels shifted bands as uncalibrated deterministic sensitivity bands.
 
 ---
@@ -82,13 +82,28 @@ Valuing illiquid corporate bonds involves two coupled challenges:
 Implemented in [schemas.py](src/credence/schemas.py), [cashflows.py](src/credence/cashflows.py), and [valuation.py](src/credence/valuation.py):
 
 - **Day-Count Convention**: `"ACT/365F"` (Actual/365 Fixed):
-  $$t = \frac{(\text{end\_date} - \text{start\_date}).\text{days}}{365.0}$$
+
+  $$
+  t = \frac{(\text{end date} - \text{start date}).\text{days}}{365.0}
+  $$
+
 - **Discount Factor**: Cash flows are discounted with an **annual effective** rate $r_{\text{eff}} > -1.0$:
-  $$DF(r_{\text{eff}}, t) = \frac{1}{(1 + r_{\text{eff}})^t}$$
-- **Coupon Schedule**: Generated backwards from `maturity_date` in integer steps of $12 / f$ months ($f \in \{1, 2, 4\}$) to prevent calendar-day drift across shorter months; preserves end-of-month (EOM) schedules when `maturity_date` is the last day of its month.
+
+  $$
+  DF(r_{\text{eff}}, t) = \frac{1}{(1 + r_{\text{eff}})^t}
+  $$
+
+- **Coupon Schedule**: Generated backwards from `maturity_date` in integer steps of $12 / f$ months ($f \in \lbrace 1, 2, 4 \rbrace$) to prevent calendar-day drift across shorter months; preserves end-of-month (EOM) schedules when `maturity_date` is the last day of its month.
 - **Accrued Interest & Clean Price**:
-  $$\text{Accrued Interest} = \text{face\_value} \times c \times t_{\text{ACT/365F}}(\text{accrual\_start}, \text{settlement\_date})$$
-  $$\text{Dirty Price} = \sum_{CF_i > \text{settlement}} CF_i \cdot DF(r_{\text{eff}}, t_i), \qquad \text{Clean Price} = \text{Dirty Price} - \text{Accrued Interest}$$
+
+  $$
+  \text{Accrued Interest} = \text{face value} \times c \times t_{\text{ACT/365F}}(\text{accrual start}, \text{settlement date})
+  $$
+
+  $$
+  \text{Dirty Price} = \sum_{CF_i > \text{settlement}} CF_i \cdot DF(r_{\text{eff}}, t_i), \qquad \text{Clean Price} = \text{Dirty Price} - \text{Accrued Interest}
+  $$
+
   Settling directly on `issue_date` or on a coupon date yields `0.0` accrued interest and excludes the cash flow on the settlement date.
 
 See also: [docs/comparable_engine.md](docs/comparable_engine.md) and [docs/valuation_bridge.md](docs/valuation_bridge.md).
@@ -105,9 +120,15 @@ Implemented in [comparables.py](src/credence/comparables.py) and documented in [
   - Excludes observations failing `min_feature_coverage` (`0.50`) or `min_similarity` (`0.50` default), self-matches, and duplicate `instrument_id`s (retaining the latest `observation_date`).
   - Renormalizes weights over mutually observed features and applies a mild coverage penalty (`missing_feature_penalty = 0.25`) so missing values are never coerced to zero.
 - **Deterministic Top-$K$ & Robust Estimator**:
-  Uses `heapq.nsmallest` in $O(N \log K)$ time, normalizes $u_i = s_i^{\text{weight\_power}}$, applies proportional water-filling issuer concentration caps (`max_issuer_weight=0.40` default, relaxing automatically to $1 / M$ with an explicit warning when distinct issuers $M$ make a lower cap infeasible), and computes the **similarity-weighted median** and **Weighted MAD**.
+  Uses `heapq.nsmallest` in $O(N \log K)$ time, normalizes $u_i = s_i^p$ (where $p$ is `weight_power`), applies proportional water-filling issuer concentration caps (`max_issuer_weight=0.40` default, relaxing automatically to $1 / M$ with an explicit warning when distinct issuers $M$ make a lower cap infeasible), and computes the **similarity-weighted median** and **Weighted MAD**.
 - **Diagnostics**:
-  Reports Effective Sample Size ($\text{ESS} = 1 / \sum w_i^2$), largest issuer/observation weights, non-destructive outlier diagnostics ($\text{robust\_z} \ge 3.0$ against $\max(\text{MAD}_w, 5.0\text{ bps})$), potential majority-outlier / bimodal warnings, and Top-$K$ sensitivity across $K \in \{3, 5, 10, 20\}$.
+  Reports Effective Sample Size ($\text{ESS} = 1 / \sum w_i^2$), largest issuer/observation weights, potential majority-outlier / bimodal warnings, Top-$K$ sensitivity across $K \in \lbrace 3, 5, 10, 20 \rbrace$, and non-destructive outlier diagnostics (`robust_z_score`):
+
+  $$
+  z_{\text{robust}} = \frac{\lvert s_i - \text{median spread} \rvert}{1.4826 \cdot \max(\text{weighted mad},\; 5.0\text{ bps})}
+  $$
+
+  where $s_i$ is the comparable's observed spread, `median_spread` is the similarity-weighted median spread, and `weighted_mad` is the Weighted MAD (floored at `5.0` bps via `outlier_mad_floor_bps`). An observation is flagged as an outlier when $z_{\text{robust}} \ge 3.0$.
 
 ---
 
@@ -117,11 +138,25 @@ Implemented in [conformal.py](src/credence/conformal.py) and documented in [docs
 
 - **Zero-Leakage Separation**: `split_observations()`, `calibrate_conformal_predictor()`, and `evaluate_conformal_coverage()` enforce strict `instrument_id` disjointness across $\mathcal{D}_{\text{ref}}$, $\mathcal{D}_{\text{cal}}$, and $\mathcal{D}_{\text{test}}$.
 - **Nonconformity Score & Finite-Sample Quantile**:
-  $$R_i = \lvert y_i - \hat{\mu}(x_i; \mathcal{D}_{\text{ref}}) \rvert, \qquad k = \lceil (n + 1)(1 - \alpha) \rceil, \qquad \hat{q}_{1-\alpha} = R_{(k)}$$
+
+  $$
+  R_i = \lvert y_i - \hat{\mu}(x_i; \mathcal{D}_{\text{ref}}) \rvert, \qquad k = \lceil (n + 1)(1 - \alpha) \rceil, \qquad \hat{q}_{1-\alpha} = R_{(k)}
+  $$
+
   computed using `Decimal` arithmetic (`compute_finite_sample_conformal_quantile()`) for default nominal levels `(0.90, 0.95)`.
 - **Interval Construction & Abstention**:
-  $$\text{lower} = \max(0.0,\; \hat{\mu}(x) - \hat{q}_{1-\alpha}), \qquad \text{upper} = \hat{\mu}(x) + \hat{q}_{1-\alpha}$$
-  Under exchangeability conditional on $\mathcal{D}_{\text{ref}}$, marginal coverage satisfies $\mathbb{P}(Y_{\text{new}} \in \hat{C}_{1-\alpha}(X_{\text{new}})) \ge 1 - \alpha$. If Phase 2 lacks sufficient comparables or usable calibration size $n < \text{min\_calibration\_size}$ (or $k > n$), prediction **abstains** (`is_predicted=False`) rather than fabricating bounds.
+
+  $$
+  \text{lower} = \max(0.0,\; \hat{\mu}(x) - \hat{q}_{1-\alpha}), \qquad \text{upper} = \hat{\mu}(x) + \hat{q}_{1-\alpha}
+  $$
+
+  Under exchangeability conditional on $\mathcal{D}_{\text{ref}}$, marginal coverage satisfies:
+
+  $$
+  \mathbb{P}\!\left(Y_{\text{new}} \in \hat{C}_{1-\alpha}(X_{\text{new}})\right) \ge 1 - \alpha
+  $$
+
+  If Phase 2 lacks sufficient comparables, usable calibration size $n < n_{\min}$ (where $n_{\min}$ is `min_calibration_size`), or $k > n$, prediction **abstains** (`is_predicted=False`) rather than fabricating bounds.
 
 ---
 
@@ -131,11 +166,25 @@ Implemented in [bridge.py](src/credence/bridge.py) and [web/](src/credence/web/)
 
 - **`bond_to_observation(bond, metadata)`**: Maps `BondSpec` + `CreditMetadata` into an `InstrumentObservation`, computing `remaining_maturity_years` via Phase 1 `year_fraction(..., convention=bond.day_count_convention)` and keeping `metadata.is_synthetic` explicit.
 - **Compounding Conventions (`spread_to_annual_effective_rate()`)**:
-  - `"annual_effective"` (default): $r_{\text{eff}} = r_{\text{rf}} + s_{\text{bps}} / 10{,}000$; baseline uses $r_{\text{rf}}$.
-  - `"nominal_periodic"`: $r_{\text{eff}} = \left(1 + \frac{r_{\text{rf}} + s_{\text{bps}} / 10{,}000}{f}\right)^f - 1$; baseline consistently uses $r_{\text{rf, eff}} = \left(1 + \frac{r_{\text{rf}}}{f}\right)^f - 1$.
+  - `"annual_effective"` (default) combines risk-free rate $r_{\text{rf}}$ and credit spread $s_{\text{bps}}$ additively, and uses $r_{\text{rf}}$ directly for the baseline:
+
+    $$
+    r_{\text{eff}} = r_{\text{rf}} + \frac{s_{\text{bps}}}{10,000}
+    $$
+
+  - `"nominal_periodic"` compounds at `coupon_frequency` $f \in \lbrace 1, 2, 4 \rbrace$, and converts the risk-free baseline consistently at $s_{\text{bps}} = 0$:
+
+    $$
+    r_{\text{eff}} = \left(1 + \frac{r_{\text{rf}} + s_{\text{bps}} / 10,000}{f}\right)^f - 1, \qquad r_{\text{rf, eff}} = \left(1 + \frac{r_{\text{rf}}}{f}\right)^f - 1
+    $$
+
 - **Monotonic Price Inversion**:
   Because bond present value decreases strictly with discount rate for positive cash flows, spread interval $[s_{\text{lower}}, s_{\text{upper}}]$ inverts into price bounds:
-  $$\text{price\_lower} = \text{price}(s_{\text{upper}}), \qquad \text{price\_upper} = \text{price}(s_{\text{lower}})$$
+
+  $$
+  \text{price}_{\text{lower}} = \text{price}(s_{\text{upper}}), \qquad \text{price}_{\text{upper}} = \text{price}(s_{\text{lower}})
+  $$
+
 - **Startup Web State ([state.py](src/credence/web/state.py))**:
   Initializes once at startup (`n_observations=800`, `n_issuers=80`, `data_seed=42`, `split_seed=2026`, `400` reference / `200` calibration / `200` test observations, `top_k=7`, `min_similarity=0.50`, `max_issuer_weight=0.40`, `min_calibration_size=30`).
 
@@ -145,7 +194,7 @@ Implemented in [bridge.py](src/credence/bridge.py) and [web/](src/credence/web/)
 
 Implemented in [stress.py](src/credence/stress.py), integrated in [routes.py](src/credence/web/routes.py) and [index.html](src/credence/web/templates/index.html), and documented in [docs/stress_testing.md](docs/stress_testing.md):
 
-- **Shock Bounds**: `ScenarioSpec` enforces finite shocks bounded within `MAX_RATE_SHOCK_BPS = 2,500.0` bps ($\pm 25\%$) and `MAX_SPREAD_SHOCK_BPS = 5,000.0` bps ($\pm 50\%$).
+- **Shock Bounds**: `ScenarioSpec` enforces finite shocks bounded within `MAX_RATE_SHOCK_BPS = 2,500.0` bps ($\pm 2,500$ bps / $\pm 25\%$) and `MAX_SPREAD_SHOCK_BPS = 5,000.0` bps ($\pm 5,000$ bps / $\pm 50\%$).
 - **10 Deterministic Preset Scenarios (`default_preset_scenarios()`)**:
   `Baseline (0 / 0 bps)`, `Rate Rally (-100 bps)`, `Rate Hike (+100 bps)`, `Rate Shock (+200 bps)`, `Spread Tightening (-50 bps)`, `Spread Widening (+100 bps)`, `Spread Stress (+250 bps)`, `Flight to Quality (-50 RF / +150 Spread)`, `Stagflation (+100 RF / +200 Spread)`, and `Severe Combined Stress (+200 RF / +300 Spread)`.
 - **Financial & Statistical Safeguards**:
