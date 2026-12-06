@@ -483,6 +483,214 @@
       </div>
       {% endif %}
     </section>
+
+    <!-- Phase 5: Deterministic Stress Testing & Scenario Analysis -->
+    {% macro fmt_delta_pct(delta, pct) -%}
+      {%- if delta is none -%}
+        —
+      {%- else -%}
+        {%- if delta|abs < 1e-12 -%}0.0000{%- else -%}{{ "%+.4f"|format(delta) }}{%- endif -%}
+        {%- if pct is not none %} ({%- if pct|abs < 1e-12 -%}0.00%{%- else -%}{{ "%+.2f%%"|format(pct * 100) }}{%- endif -%}){%- endif -%}
+      {%- endif -%}
+    {%- endmacro %}
+
+    <section class="card" id="phase-5-stress-section">
+      <h2>Phase 5: Stress Testing &amp; Scenario Analysis</h2>
+      {% if stress_error %}
+      <div class="alert alert-warn">
+        <strong>Stress Suite Unavailable:</strong> The Stage 0–3 valuation above remains valid,
+        but deterministic stress scenarios could not be evaluated: <code>{{ stress_error }}</code>.
+      </div>
+      {% elif stress_report %}
+      <div class="alert alert-info">
+        <strong>Illustrative Deterministic Sensitivity Notice:</strong>
+        {{ stress_report.methodology_disclaimer }}
+        Shifted spread and price intervals below are <strong>uncalibrated deterministic sensitivity bands</strong>:
+        stress scenarios are not recalibrated and <strong>do not provide new conformal coverage guarantees</strong>.
+      </div>
+
+      {% if stress_report.base_abstained %}
+      <div class="alert alert-warn">
+        <strong>Base Analysis Abstained (Risk-Free Stress Results Only):</strong>
+        Because the base analysis abstained (<code>{{ stress_report.base_abstention_reason }}</code>),
+        only shocked contractual risk-free baselines are reported below. Credit-adjusted valuations and sensitivity bands were <strong>not fabricated</strong>.
+      </div>
+      {% endif %}
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Stress Suite Status</div>
+          <div class="kpi-value">{{ stress_report.valid_scenario_count }} / {{ stress_report.outcomes|length }} valid</div>
+          <div class="kpi-sub">{{ stress_report.invalid_scenario_count }} domain errors isolated</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Base Risk-Free Baseline</div>
+          <div class="kpi-value">{{ "%.4f"|format(stress_report.base_risk_free_dirty_price) }}</div>
+          <div class="kpi-sub">Clean: {{ "%.4f"|format(stress_report.base_risk_free_clean_price) }} · {{ stress_report.compounding_convention }}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Base Credit Valuation</div>
+          {% if stress_report.base_abstained or stress_report.base_credit_dirty_price is none %}
+          <div class="kpi-value">Abstained</div>
+          <div class="kpi-sub">RF baseline stress only</div>
+          {% else %}
+          <div class="kpi-value">{{ "%.4f"|format(stress_report.base_credit_dirty_price) }}</div>
+          <div class="kpi-sub">Clean: {{ "%.4f"|format(stress_report.base_credit_clean_price) }} · {{ "%.2f"|format(stress_report.base_point_spread_bps) }} bps</div>
+          {% endif %}
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Shock Calibration Status</div>
+          <div class="kpi-value">Uncalibrated</div>
+          <div class="kpi-sub">is_calibrated_under_shock={{ stress_report.is_calibrated_under_shock }}</div>
+        </div>
+      </div>
+
+      <h3>Deterministic Scenario Repricing Summary</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th>Shocks (bps)</th>
+              <th>Status</th>
+              <th>Shocked RF Price (Dirty / Clean)</th>
+              <th>RF Δ (Dirty / Clean)</th>
+              {% if not stress_report.base_abstained %}
+              <th>Shocked Spread</th>
+              <th>Shocked Credit Price (Dirty / Clean)</th>
+              <th>Credit Δ (Dirty / Clean)</th>
+              {% endif %}
+              <th>Warnings / Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in stress_report.outcomes %}
+            <tr>
+              <td class="stack-cell">
+                <strong>{{ o.scenario.name }}</strong>
+                <span class="scenario-desc">{{ o.scenario.description }}</span>
+              </td>
+              <td class="stack-cell">
+                <span>RF: {{ "%+.0f"|format(o.scenario.rate_shock_bps) }} bps</span>
+                <span class="sub-line">Spread: {{ "%+.0f"|format(o.scenario.spread_shock_bps) }} bps</span>
+              </td>
+              <td>
+                {% if not o.is_valid %}
+                <span class="badge badge-err">Invalid ({{ o.status }})</span>
+                {% elif o.status == "abstained_baseline" %}
+                <span class="badge badge-warn">Valid (Abstained)</span>
+                {% else %}
+                <span class="badge badge-ok">Valid ({{ o.status }})</span>
+                {% endif %}
+              </td>
+              <td class="stack-cell">
+                {% if o.shocked_risk_free_baseline is not none %}
+                <span>D: {{ "%.4f"|format(o.shocked_risk_free_baseline.dirty_price) }}</span>
+                <span class="sub-line">C: {{ "%.4f"|format(o.shocked_risk_free_baseline.clean_price) }}</span>
+                {% else %}
+                —
+                {% endif %}
+              </td>
+              <td class="stack-cell">
+                <span>D: {{ fmt_delta_pct(o.risk_free_dirty_price_change, o.risk_free_dirty_price_pct_change) }}</span>
+                <span class="sub-line">C: {{ fmt_delta_pct(o.risk_free_clean_price_change, o.risk_free_clean_price_pct_change) }}</span>
+              </td>
+              {% if not stress_report.base_abstained %}
+              <td>
+                {% if o.shocked_point_spread_bps is not none %}
+                {{ "%.2f"|format(o.shocked_point_spread_bps) }} bps
+                {% else %}
+                —
+                {% endif %}
+              </td>
+              <td class="stack-cell">
+                {% if o.shocked_credit_valuation is not none %}
+                <span>D: {{ "%.4f"|format(o.shocked_credit_valuation.dirty_price) }}</span>
+                <span class="sub-line">C: {{ "%.4f"|format(o.shocked_credit_valuation.clean_price) }}</span>
+                {% else %}
+                —
+                {% endif %}
+              </td>
+              <td class="stack-cell">
+                <span>D: {{ fmt_delta_pct(o.credit_dirty_price_change, o.credit_dirty_price_pct_change) }}</span>
+                <span class="sub-line">C: {{ fmt_delta_pct(o.credit_clean_price_change, o.credit_clean_price_pct_change) }}</span>
+              </td>
+              {% endif %}
+              <td class="wrap-cell">
+                {% if o.error_reason %}
+                <div class="field-error">{{ o.error_reason }}</div>
+                {% endif %}
+                {% if o.abstention_reason %}
+                <div><code>{{ o.abstention_reason }}</code></div>
+                {% endif %}
+                {% for w in o.warnings %}
+                <span class="badge badge-warn">{{ w }}</span>
+                {% endfor %}
+                {% if not o.error_reason and not o.abstention_reason and not o.warnings %}
+                <span class="muted">None</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if not stress_report.base_abstained %}
+      <h3>Shifted Spread &amp; Stressed Price Bands (Uncalibrated Deterministic Sensitivity Bands)</h3>
+      <p class="muted">
+        Each band applies the scenario spread shock deterministically to the unstressed conformal spread interval and inverts the endpoints into bond prices.
+        These are <strong>uncalibrated deterministic sensitivity bands</strong> and do not carry conformal coverage guarantees under shock.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th>Coverage</th>
+              <th>Band Type</th>
+              <th>Shifted Spread Band (bps)</th>
+              <th>Stressed Dirty Lower</th>
+              <th>Stressed Dirty Point</th>
+              <th>Stressed Dirty Upper</th>
+              <th>Stressed Clean Lower</th>
+              <th>Stressed Clean Point</th>
+              <th>Stressed Clean Upper</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in stress_report.outcomes %}
+              {% if o.is_valid and o.stressed_price_bands %}
+                {% for lvl, pband in o.stressed_price_bands.items()|sort %}
+                {% set sband = o.shifted_spread_bands.get(lvl) %}
+                <tr>
+                  <td><strong>{{ o.scenario.name }}</strong></td>
+                  <td><strong>{{ "%.0f%%"|format(lvl * 100) }}</strong></td>
+                  <td><span class="badge badge-info">Uncalibrated deterministic sensitivity band</span></td>
+                  <td>
+                    {% if sband is not none %}
+                    [{{ "%.2f"|format(sband.shocked_lower_bps) }}, {{ "%.2f"|format(sband.shocked_upper_bps) }}]
+                    {% if sband.has_negative_spread %}<span class="badge badge-warn">negative spread</span>{% endif %}
+                    {% else %}
+                    [{{ "%.2f"|format(pband.shocked_spread_lower_bps) }}, {{ "%.2f"|format(pband.shocked_spread_upper_bps) }}]
+                    {% endif %}
+                  </td>
+                  <td>{{ "%.4f"|format(pband.dirty_price_lower) }}</td>
+                  <td>{{ "%.4f"|format(pband.dirty_price_point) }}</td>
+                  <td>{{ "%.4f"|format(pband.dirty_price_upper) }}</td>
+                  <td>{{ "%.4f"|format(pband.clean_price_lower) }}</td>
+                  <td>{{ "%.4f"|format(pband.clean_price_point) }}</td>
+                  <td>{{ "%.4f"|format(pband.clean_price_upper) }}</td>
+                </tr>
+                {% endfor %}
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+    </section>
     {% endif %}
   </div>
 </div>

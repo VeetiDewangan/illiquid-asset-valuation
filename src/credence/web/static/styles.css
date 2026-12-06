@@ -313,6 +313,31 @@ td.wrap-cell {
   color: #10375c;
 }
 
+.badge-err {
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  color: var(--err-text);
+}
+
+.stack-cell {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.sub-line {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.scenario-desc {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: normal;
+  min-width: 190px;
+}
+
 ul.compact {
   margin: 6px 0;
   padding-left: 18px;

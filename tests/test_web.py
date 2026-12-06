@@ -10,6 +10,13 @@ from credence.bridge import CreditMetadata, run_staged_bond_analysis
 from credence.comparables import EstimatorConfig
 from credence.conformal import ConformalConfig
 from credence.schemas import BondSpec
+from credence.stress import (
+    ScenarioOutcome,
+    ScenarioSpec,
+    StressTestReport,
+    default_preset_scenarios,
+    run_stress_suite,
+)
 from credence.web import create_app
 from credence.web.forms import default_form_values, parse_analysis_form
 from credence.web.state import CredenceAppState, build_default_app_state
@@ -402,3 +409,219 @@ class TestAuditHardeningAndIsolation:
         html = resp.get_data(as_text=True)
         assert "calibration set" in html
         assert "<code>instrument_id</code>:" in html
+
+
+class TestPhase5StressWebIntegration:
+    def test_get_and_post_render_stress_results_and_keep_state_immutable(
+        self, app_and_state
+    ) -> None:
+        app, state = app_and_state
+        client = app.test_client()
+
+        before_ref_len = len(state.reference_pool)
+        before_cal_size = state.calibrator.calibration_sample_size
+        before_cfg = state.conformal_config
+        before_report = state.evaluation_report
+
+        for method in ("get", "post"):
+            resp = (
+                client.get("/")
+                if method == "get"
+                else client.post("/", data=default_form_values())
+            )
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+            assert "Phase 5: Stress Testing &amp; Scenario Analysis" in html
+            assert "uncalibrated deterministic sensitivity bands" in html
+            assert "do not provide new conformal coverage guarantees" in html
+            assert "Severe Combined Stress (+200 RF / +300 Spread)" in html
+            assert "Flight to Quality (-50 RF / +150 Spread)" in html
+            assert "10 / 10 valid" in html
+            assert "Shifted Spread &amp; Stressed Price Bands" in html
+
+        assert app.config["CREDENCE_STATE"] is state
+        assert len(state.reference_pool) == before_ref_len
+        assert state.calibrator.calibration_sample_size == before_cal_size
+        assert state.conformal_config is before_cfg
+        assert state.evaluation_report is before_report
+
+    def test_both_compounding_conventions_match_direct_stress_suite_and_format_percentages(
+        self, app_and_state
+    ) -> None:
+        app, state = app_and_state
+        client = app.test_client()
+
+        for convention in ("annual_effective", "nominal_periodic"):
+            payload = default_form_values()
+            payload["compounding_convention"] = convention
+            resp = client.post("/", data=payload)
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+
+            assert f"· {convention}" in html
+
+            parsed, _, _ = parse_analysis_form(payload)
+            assert parsed is not None
+            direct_analysis = run_staged_bond_analysis(
+                parsed.bond,
+                parsed.metadata,
+                annual_risk_free_rate=parsed.annual_risk_free_rate,
+                reference_pool=state.reference_pool,
+                calibrator=state.calibrator,
+                conformal_config=state.conformal_config,
+                compounding_convention=convention,
+            )
+            direct_stress = run_stress_suite(
+                direct_analysis,
+                scenarios=default_preset_scenarios(),
+                annual_risk_free_rate=parsed.annual_risk_free_rate,
+                compounding_convention=convention,
+            )
+            # Pick Severe Combined Stress outcome and verify exact rendered prices and pct formatting.
+            severe = direct_stress.outcomes[-1]
+            assert severe.shocked_risk_free_baseline is not None
+            assert severe.shocked_credit_valuation is not None
+            assert severe.risk_free_dirty_price_pct_change is not None
+            assert severe.credit_dirty_price_pct_change is not None
+
+            assert f"{severe.shocked_risk_free_baseline.dirty_price:.4f}" in html
+            assert f"{severe.shocked_credit_valuation.dirty_price:.4f}" in html
+            rf_pct_str = f"{severe.risk_free_dirty_price_pct_change * 100:+.2f}%"
+            cr_pct_str = f"{severe.credit_dirty_price_pct_change * 100:+.2f}%"
+            assert rf_pct_str in html
+            assert cr_pct_str in html
+
+    def test_exact_pct_change_ratio_formatting(self, app_and_state) -> None:
+        app, state = app_and_state
+        client = app.test_client()
+
+        parsed, _, _ = parse_analysis_form(default_form_values())
+        assert parsed is not None
+        direct_analysis = run_staged_bond_analysis(
+            parsed.bond,
+            parsed.metadata,
+            annual_risk_free_rate=parsed.annual_risk_free_rate,
+            reference_pool=state.reference_pool,
+            calibrator=state.calibrator,
+            conformal_config=state.conformal_config,
+            compounding_convention=parsed.compounding_convention,
+        )
+        synthetic_report = StressTestReport(
+            target_instrument_id="USER_TARGET_001",
+            compounding_convention="annual_effective",
+            base_risk_free_rate=0.055,
+            base_risk_free_dirty_price=100.0,
+            base_risk_free_clean_price=100.0,
+            base_point_spread_bps=100.0,
+            base_credit_dirty_price=95.0,
+            base_credit_clean_price=95.0,
+            base_abstained=False,
+            base_abstention_reason=None,
+            outcomes=(
+                ScenarioOutcome(
+                    scenario=ScenarioSpec(
+                        name="Synthetic Pct Formatting Check",
+                        rate_shock_bps=-100.0,
+                        spread_shock_bps=0.0,
+                        description="Checks 0.05 -> +5.00% formatting.",
+                    ),
+                    is_valid=True,
+                    status="evaluated",
+                    compounding_convention="annual_effective",
+                    base_risk_free_rate=0.055,
+                    shocked_risk_free_rate=0.045,
+                    shocked_risk_free_discount_rate=0.045,
+                    shocked_risk_free_baseline=direct_analysis.risk_free_baseline,
+                    risk_free_dirty_price_change=5.0,
+                    risk_free_dirty_price_pct_change=0.05,
+                    risk_free_clean_price_change=-2.5,
+                    risk_free_clean_price_pct_change=-0.025,
+                    base_point_spread_bps=100.0,
+                    shocked_point_spread_bps=100.0,
+                    shocked_all_in_discount_rate=0.055,
+                    shocked_credit_valuation=direct_analysis.risk_free_baseline,
+                    credit_dirty_price_change=0.0,
+                    credit_dirty_price_pct_change=0.0,
+                    credit_clean_price_change=1.25,
+                    credit_clean_price_pct_change=0.0125,
+                    shifted_spread_bands={},
+                    stressed_price_bands={},
+                ),
+            ),
+            valid_scenario_count=1,
+            invalid_scenario_count=0,
+        )
+
+        with patch("credence.web.routes.run_stress_suite", return_value=synthetic_report):
+            resp = client.get("/")
+            assert resp.status_code == 200
+            html = resp.get_data(as_text=True)
+            assert "+5.00%" in html
+            assert "-2.50%" in html
+            assert "0.00%" in html
+            assert "+1.25%" in html
+
+    def test_abstained_analysis_renders_risk_free_stress_only_without_credit_prices(
+        self, app_and_state
+    ) -> None:
+        app, _ = app_and_state
+        client = app.test_client()
+
+        payload = default_form_values()
+        payload["instrument_type"] = "convertible_bond"
+        resp = client.post("/", data=payload)
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+
+        assert "Phase 5: Stress Testing &amp; Scenario Analysis" in html
+        assert "Base Analysis Abstained (Risk-Free Stress Results Only)" in html
+        assert "Valid (Abstained)" in html
+        assert "base_analysis_abstained_credit_outputs_omitted" in html
+        assert "Implied Point Dirty Price" not in html
+        assert "Shocked Credit Price (Dirty / Clean)" not in html
+        assert "Shifted Spread &amp; Stressed Price Bands" not in html
+
+    def test_invalid_stress_scenario_isolated_from_valid_scenarios(
+        self, app_and_state
+    ) -> None:
+        app, _ = app_and_state
+        client = app.test_client()
+
+        # -0.99 benchmark rate: Rate Rally (-100 bps -> -1.00) violates > -1.0 domain,
+        # while Baseline (0 bps) and Rate Hike (+100 bps) remain valid.
+        payload = default_form_values()
+        payload["annual_risk_free_rate"] = "-0.99"
+        resp = client.post("/", data=payload)
+        assert resp.status_code == 200
+        html = resp.get_data(as_text=True)
+
+        assert "Phase 5: Stress Testing &amp; Scenario Analysis" in html
+        assert "9 / 10 valid" in html
+        assert "1 domain errors isolated" in html
+        assert "Invalid (invalid_domain)" in html
+        assert "Valid (evaluated)" in html
+        assert "Risk-free baseline domain error" in html
+
+    def test_stress_suite_failure_does_not_fail_valuation_with_500(
+        self, app_and_state
+    ) -> None:
+        app, _ = app_and_state
+        client = app.test_client()
+
+        with patch(
+            "credence.web.routes.run_stress_suite",
+            side_effect=RuntimeError("synthetic stress failure"),
+        ):
+            for method in ("get", "post"):
+                resp = (
+                    client.get("/")
+                    if method == "get"
+                    else client.post("/", data=default_form_values())
+                )
+                assert resp.status_code == 200
+                html = resp.get_data(as_text=True)
+                assert "Risk-Free Dirty Price" in html
+                assert "Implied Point Dirty Price" in html
+                assert "Phase 5: Stress Testing &amp; Scenario Analysis" in html
+                assert "Stress Suite Unavailable" in html
+                assert "synthetic stress failure" in html
